@@ -10,22 +10,26 @@ import { Button } from "@/components/ui/button";
 import { Upload } from "lucide-react";
 import { toast } from "sonner";
 
+/* ================= PROPS ================= */
+
 interface CSVUploadModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  userEmail: string | null;
 }
+
+/* ================= COMPONENT ================= */
 
 export function CSVUploadModal({
   open,
   onOpenChange,
+  userEmail,
 }: CSVUploadModalProps) {
   const [file, setFile] = useState<File | null>(null);
   const [fileName, setFileName] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const handleFileSelect = (
-    e: React.ChangeEvent<HTMLInputElement>
-  ) => {
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFile = e.target.files?.[0];
     if (!selectedFile) return;
 
@@ -34,13 +38,17 @@ export function CSVUploadModal({
   };
 
   const handleImport = async () => {
-    if (!file) return;
+    if (!file || !userEmail) {
+      toast.error("User not logged in");
+      return;
+    }
 
     try {
       setLoading(true);
 
       const formData = new FormData();
       formData.append("file", file);
+      formData.append("userEmail", userEmail); // 🔥 FIX
 
       const response = await fetch(
         "http://127.0.0.1:8000/upload-transactions",
@@ -50,16 +58,13 @@ export function CSVUploadModal({
         }
       );
 
-      if (!response.ok) {
-        throw new Error("Upload failed");
-      }
+      if (!response.ok) throw new Error();
 
-      toast.success("CSV uploaded and stored in database!");
+      toast.success("CSV uploaded successfully");
       onOpenChange(false);
       setFile(null);
       setFileName("");
-    } catch (err) {
-      console.error(err);
+    } catch {
       toast.error("Failed to upload CSV");
     } finally {
       setLoading(false);
@@ -75,11 +80,9 @@ export function CSVUploadModal({
 
         <div className="space-y-4">
           <label htmlFor="csv-upload" className="cursor-pointer">
-            <div className="flex items-center gap-2 px-4 py-3 bg-muted rounded-lg hover:bg-muted/80 transition-colors">
+            <div className="flex items-center gap-2 px-4 py-3 bg-muted rounded-lg hover:bg-muted/80">
               <Upload className="w-4 h-4" />
-              <span className="text-sm font-medium">
-                Choose CSV File
-              </span>
+              <span className="text-sm font-medium">Choose CSV File</span>
             </div>
             <input
               id="csv-upload"

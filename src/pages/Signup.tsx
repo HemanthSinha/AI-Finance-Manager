@@ -22,7 +22,9 @@ export default function Signup() {
   const handleSignup = (e: React.FormEvent) => {
     e.preventDefault();
 
+    // 🔑 UNIQUE USER ID (CRITICAL)
     const user = {
+      id: crypto.randomUUID(), // <-- THIS IS THE KEY CHANGE
       name,
       email,
       password,
@@ -31,6 +33,7 @@ export default function Signup() {
         aiInsights: true,
         transactionUpdates: false,
       },
+      createdAt: new Date().toISOString(),
     };
 
     localStorage.setItem("financeai_user", JSON.stringify(user));

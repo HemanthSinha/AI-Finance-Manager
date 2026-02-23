@@ -43,10 +43,12 @@ export default function Login() {
     if (isEmailCorrect && !isPasswordCorrect) setPasswordError(true);
 
     if (isEmailCorrect && isPasswordCorrect) {
-      localStorage.setItem("financeai_logged_in", "true");
-      toast.success("Login successful!");
-      navigate("/dashboard");
-    } else {
+  localStorage.setItem("financeai_logged_in", "true");
+  localStorage.setItem("financeai_last_login", new Date().toISOString());
+  toast.success("Login successful!");
+  navigate("/dashboard");
+}
+ else {
       toast.error("Invalid credentials");
     }
   };

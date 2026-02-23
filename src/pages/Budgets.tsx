@@ -6,6 +6,8 @@ import { Progress } from "@/components/ui/progress";
 import { Plus } from "lucide-react";
 import { BudgetModal } from "@/components/BudgetModal";
 
+/* ================= TYPES ================= */
+
 type Budget = {
   _id: string;
   category: string;
@@ -16,6 +18,15 @@ type Budget = {
   expired?: boolean;
 };
 
+/* ================= HELPERS ================= */
+
+const getUserEmail = (): string | null => {
+  const stored = localStorage.getItem("financeai_user");
+  return stored ? JSON.parse(stored).email : null;
+};
+
+/* ================= COMPONENT ================= */
+
 export default function Budgets() {
   const [budgets, setBudgets] = useState<Budget[]>([]);
   const [loading, setLoading] = useState(true);
@@ -23,11 +34,19 @@ export default function Budgets() {
   const [selectedBudget, setSelectedBudget] = useState<Budget | undefined>();
   const [modalMode, setModalMode] = useState<"add" | "edit">("add");
 
-  // 🔹 Fetch budgets from backend
+  const userEmail = getUserEmail();
+
+  /* ---------- Fetch Budgets ---------- */
   const fetchBudgets = async () => {
+    if (!userEmail) return;
+
     try {
       setLoading(true);
-      const res = await fetch("http://127.0.0.1:8000/budgets");
+      const res = await fetch(
+        `http://127.0.0.1:8000/budgets?userEmail=${encodeURIComponent(
+          userEmail
+        )}`
+      );
       const data = await res.json();
       setBudgets(Array.isArray(data) ? data : []);
     } catch (err) {
@@ -40,8 +59,9 @@ export default function Budgets() {
 
   useEffect(() => {
     fetchBudgets();
-  }, []);
+  }, [userEmail]);
 
+  /* ---------- Handlers ---------- */
   const handleAddBudget = () => {
     setModalMode("add");
     setSelectedBudget(undefined);
@@ -53,6 +73,8 @@ export default function Budgets() {
     setSelectedBudget(budget);
     setIsBudgetModalOpen(true);
   };
+
+  /* ================= UI ================= */
 
   return (
     <AppLayout>
@@ -77,7 +99,7 @@ export default function Budgets() {
           </p>
         )}
 
-        {/* Budgets Grid (UI PRESERVED) */}
+        {/* Budgets Grid */}
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
           {budgets.map((budget) => {
             const percentage =
@@ -112,7 +134,6 @@ export default function Budgets() {
                 </CardHeader>
 
                 <CardContent className="space-y-4">
-                  {/* Progress bar with colors */}
                   <Progress
                     value={Math.min(percentage, 100)}
                     className="h-3"
@@ -125,7 +146,6 @@ export default function Budgets() {
                     }
                   />
 
-                  {/* Spent / Budget */}
                   <div className="flex justify-between text-sm">
                     <span className="text-muted-foreground">
                       Spent:{" "}
@@ -141,7 +161,6 @@ export default function Budgets() {
                     </span>
                   </div>
 
-                  {/* Valid Till */}
                   {budget.validTill && (
                     <div className="text-xs text-muted-foreground">
                       Valid till:{" "}
@@ -149,7 +168,6 @@ export default function Budgets() {
                     </div>
                   )}
 
-                  {/* Status messages */}
                   {isOverBudget && (
                     <div className="text-sm text-destructive font-medium">
                       ⚠️ Over budget by ₹
@@ -167,7 +185,6 @@ export default function Budgets() {
                     </div>
                   )}
 
-                  {/* Expired indicator */}
                   {budget.expired && (
                     <div className="text-xs text-destructive font-medium">
                       ⏰ Budget expired

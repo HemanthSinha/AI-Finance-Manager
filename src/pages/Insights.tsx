@@ -35,14 +35,28 @@ interface BudgetFromAPI {
   spent: number;
 }
 
+/* ================= USER ================= */
+
+const getUserEmail = (): string | null => {
+  const stored = localStorage.getItem("financeai_user");
+  return stored ? JSON.parse(stored).email : null;
+};
+
 /* ================= COMPONENT ================= */
 
 export default function Insights() {
   const [insights, setInsights] = useState<AIInsight[]>([]);
+  const userEmail = getUserEmail();
 
   /* ---------- Fetch & Generate Insights ---------- */
   useEffect(() => {
-    fetch("http://127.0.0.1:8000/budgets")
+    if (!userEmail) return;
+
+    fetch(
+      `http://127.0.0.1:8000/budgets?userEmail=${encodeURIComponent(
+        userEmail
+      )}`
+    )
       .then((res) => res.json())
       .then((data: BudgetFromAPI[]) => {
         const generated: AIInsight[] = data
@@ -66,16 +80,16 @@ export default function Insights() {
               impact = "high";
               savings = Math.round(diff);
               title = `Reduce ${b.category} Expenses`;
-              description = `You spent ₹${spent} on ${b.category} this month, which is ${percent}% more than your budget. Adjusting habits could save ₹${savings}+`;
+              description = `You spent ₹${spent} on ${b.category}, which is ${percent}% over budget. You could save ₹${savings}+`;
             } else if (diff > 0) {
               impact = "medium";
               savings = Math.round(diff);
               title = `${b.category} Spending Alert`;
-              description = `Your ${b.category} expenses slightly exceeded the budget. Setting a tighter limit may help save ₹${savings}`;
+              description = `Your ${b.category} expenses slightly exceeded the budget.`;
             } else {
               impact = "positive";
               title = `Great Job on ${b.category}!`;
-              description = `You are well within budget for ${b.category}. Keep up the disciplined spending!`;
+              description = `You are well within budget for ${b.category}.`;
             }
 
             return {
@@ -93,13 +107,15 @@ export default function Insights() {
       .catch((err) =>
         console.error("Failed to generate insights", err)
       );
-  }, []);
+  }, [userEmail]);
 
   /* ---------- Chart Data ---------- */
   const savingsData = insights
     .filter((i) => i.savings > 0)
     .map((i) => ({
-      category: i.title.replace("Reduce ", "").replace(" Expenses", ""),
+      category: i.title
+        .replace("Reduce ", "")
+        .replace(" Expenses", ""),
       potential: i.savings,
     }));
 
@@ -136,7 +152,7 @@ export default function Insights() {
           </div>
         </div>
 
-        {/* Savings Potential Chart */}
+        {/* Savings Chart */}
         <Card className="shadow-card border-0">
           <CardHeader>
             <CardTitle>Potential Monthly Savings</CardTitle>
@@ -163,12 +179,12 @@ export default function Insights() {
           {insights.map((insight) => (
             <Card
               key={insight.id}
-              className="shadow-card border-0 hover:shadow-elegant transition-shadow"
+              className="shadow-card border-0 hover:shadow-elegant"
             >
               <CardContent className="p-6">
                 <div className="flex items-start gap-4">
                   {getImpactIcon(insight.impact)}
-                  <div className="flex-1">
+                  <div>
                     <h3 className="font-semibold text-lg mb-2">
                       {insight.title}
                     </h3>
@@ -176,7 +192,7 @@ export default function Insights() {
                       {insight.description}
                     </p>
                     {insight.savings > 0 && (
-                      <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-success/10 text-success text-sm font-medium">
+                      <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-success/10 text-success text-sm">
                         <TrendingUp className="w-4 h-4" />
                         Save ₹{insight.savings}/month
                       </div>

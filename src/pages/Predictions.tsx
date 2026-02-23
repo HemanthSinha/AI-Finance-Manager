@@ -23,227 +23,144 @@ type Transaction = {
   category: string;
   type: "income" | "expense";
 };
+
 interface Insight {
   message: string;
   trend: "up" | "down";
 }
 
-interface NextDayPrediction {
-  expectedSpending: number;
-  topCategory: string;
-  confidence: number;
-}
-
-interface NextWeekPrediction {
-  totalExpected: number;
-  avgDaily: number;
-  dailyForecast: {
-    day: string;
-    amount: number;
-  }[];
-}
-
-interface NextMonthPrediction {
-  totalProjection: number;
-  expectedIncome: number;
-  netSavings: number;
-  categoryBreakdown: {
-    category: string;
-    predicted: number;
-  }[];
-}
-
 interface PredictionsData {
-  nextDay: NextDayPrediction;
-  nextWeek: NextWeekPrediction;
-  nextMonth: NextMonthPrediction;
+  nextDay: { expectedSpending: number; topCategory: string; confidence: number };
+  nextWeek: { totalExpected: number; avgDaily: number; dailyForecast: { day: string; amount: number }[] };
+  nextMonth: { totalProjection: number; expectedIncome: number; netSavings: number; categoryBreakdown: { category: string; predicted: number }[] };
   insights: Insight[];
 }
+
+/* ================= HELPERS ================= */
+
+const getUserEmail = (): string | null => {
+  const stored = localStorage.getItem("financeai_user");
+  return stored ? JSON.parse(stored).email : null;
+};
 
 /* ================= COMPONENT ================= */
 
 export default function Predictions() {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [predictions, setPredictions] = useState<PredictionsData | null>(null);
+  const [loading, setLoading] = useState(false);
 
-  /* ---------- Fetch from DB ---------- */
-  const fetchData = async () => {
-    const res = await fetch("http://127.0.0.1:8000/transactions");
+  const fetchTransactions = async () => {
+    const userEmail = getUserEmail();
+    if (!userEmail) return;
+
+    setLoading(true);
+    const res = await fetch(
+      `http://127.0.0.1:8000/transactions?userEmail=${encodeURIComponent(
+        userEmail
+      )}`
+    );
     const data = await res.json();
     setTransactions(Array.isArray(data) ? data : []);
+    setLoading(false);
   };
 
   useEffect(() => {
-    fetchData();
+    fetchTransactions();
   }, []);
 
-  /* ---------- Prediction Logic ---------- */
   useEffect(() => {
     if (transactions.length === 0) return;
 
-    const expenses = transactions.filter(t => t.type === "expense");
-    const incomes = transactions.filter(t => t.type === "income");
+    const expenses = transactions.filter((t) => t.type === "expense");
+    const incomes = transactions.filter((t) => t.type === "income");
 
-    /* ===== Daily averages ===== */
     const dailyMap: Record<string, number> = {};
-    expenses.forEach(t => {
-      const day = t.date.slice(0, 10);
-      dailyMap[day] = (dailyMap[day] || 0) + t.amount;
+    expenses.forEach((t) => {
+      const d = t.date.slice(0, 10);
+      dailyMap[d] = (dailyMap[d] || 0) + t.amount;
     });
 
-    const dailyValues = Object.values(dailyMap);
     const avgDaily =
-      dailyValues.reduce((s, v) => s + v, 0) / dailyValues.length || 0;
+      Object.values(dailyMap).reduce((s, v) => s + v, 0) /
+      (Object.values(dailyMap).length || 1);
 
-    /* ===== Category totals ===== */
     const categoryMap: Record<string, number> = {};
-    expenses.forEach(t => {
+    expenses.forEach((t) => {
       categoryMap[t.category] =
         (categoryMap[t.category] || 0) + t.amount;
     });
 
     const topCategory =
-      Object.entries(categoryMap).sort((a, b) => b[1] - a[1])[0]?.[0] ??
-      "N/A";
+      Object.entries(categoryMap).sort((a, b) => b[1] - a[1])[0]?.[0] ?? "N/A";
 
-    /* ===== Monthly averages ===== */
-    const monthMap: Record<string, number> = {};
-    expenses.forEach(t => {
-      const month = t.date.slice(0, 7);
-      monthMap[month] = (monthMap[month] || 0) + t.amount;
-    });
+    const monthlyExpense =
+      Object.values(categoryMap).reduce((s, v) => s + v, 0);
 
-    const monthlyExpenseAvg =
-      Object.values(monthMap).reduce((s, v) => s + v, 0) /
-        Object.values(monthMap).length || 0;
+    const monthlyIncome =
+      incomes.reduce((s, t) => s + t.amount, 0);
 
-    const incomeMap: Record<string, number> = {};
-    incomes.forEach(t => {
-      const month = t.date.slice(0, 7);
-      incomeMap[month] = (incomeMap[month] || 0) + t.amount;
-    });
-
-    const monthlyIncomeAvg =
-      Object.values(incomeMap).reduce((s, v) => s + v, 0) /
-        Object.values(incomeMap).length || 0;
-
-    /* ===== Construct final prediction object ===== */
     setPredictions({
       nextDay: {
         expectedSpending: Math.round(avgDaily),
         topCategory,
-        confidence: Math.min(95, 60 + dailyValues.length * 2),
+        confidence: 85,
       },
       nextWeek: {
         totalExpected: Math.round(avgDaily * 7),
         avgDaily: Math.round(avgDaily),
-        dailyForecast: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(
-          (day, i) => ({
-            day,
-            amount: Math.round(avgDaily * (i >= 5 ? 0.9 : 1.05)),
-          })
-        ),
+        dailyForecast: ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map((d,i)=>({
+          day:d, amount:Math.round(avgDaily*(i>=5?0.9:1.05))
+        })),
       },
       nextMonth: {
-        totalProjection: Math.round(monthlyExpenseAvg),
-        expectedIncome: Math.round(monthlyIncomeAvg),
-        netSavings: Math.round(monthlyIncomeAvg - monthlyExpenseAvg),
-        categoryBreakdown: Object.entries(categoryMap).map(
-          ([category, value]) => ({
-            category,
-            predicted: Math.round(value),
-          })
-        ),
+        totalProjection: Math.round(monthlyExpense),
+        expectedIncome: Math.round(monthlyIncome),
+        netSavings: Math.round(monthlyIncome - monthlyExpense),
+        categoryBreakdown: Object.entries(categoryMap).map(([c,v])=>({
+          category:c, predicted:Math.round(v)
+        })),
       },
       insights: [
-        {
-          message: `Your average daily spending is ₹${Math.round(avgDaily)}.`,
-          trend: "up",
-        },
-        {
-          message: `${topCategory} is your highest expense category.`,
-          trend: "up",
-        },
-        {
-          message: `Expected monthly savings: ₹${Math.round(
-            monthlyIncomeAvg - monthlyExpenseAvg
-          )}.`,
-          trend: monthlyIncomeAvg - monthlyExpenseAvg >= 0 ? "down" : "up",
-        },
+        { message:`Avg daily spend: ₹${Math.round(avgDaily)}`, trend:"up" },
+        { message:`Top category: ${topCategory}`, trend:"up" },
+        { message:`Expected savings: ₹${Math.round(monthlyIncome - monthlyExpense)}`, trend:"down" },
       ],
     });
   }, [transactions]);
 
   if (!predictions) {
-    return (
-      <AppLayout>
-        <p className="p-6 text-muted-foreground">
-          Analysing financial data...
-        </p>
-      </AppLayout>
-    );
+    return <AppLayout><p className="p-6">Analysing data…</p></AppLayout>;
   }
 
   const { nextDay, nextWeek, nextMonth, insights } = predictions;
 
-  /* ================= UI (UNCHANGED STRUCTURE) ================= */
-
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-3xl font-bold mb-2">AI Predictions</h1>
-            <p className="text-muted-foreground">
-              Smart forecasts for your finances
-            </p>
-          </div>
-          <Button className="bg-gradient-primary" onClick={fetchData}>
-            <RefreshCw className="w-4 h-4 mr-2" />
-            Update Forecast
+        <div className="flex justify-between">
+          <h1 className="text-3xl font-bold">AI Predictions</h1>
+          <Button onClick={fetchTransactions} disabled={loading}>
+            <RefreshCw className="w-4 h-4 mr-2" /> Update Forecast
           </Button>
         </div>
 
-        {/* Insights */}
         <div className="grid md:grid-cols-2 gap-4">
           {insights.map((i, idx) => (
-            <Card key={idx} className="shadow-card border-0 bg-gradient-hero">
-              <CardContent className="pt-6 flex gap-3">
-                {i.trend === "up" ? (
-                  <TrendingUp className="w-5 h-5 text-warning" />
-                ) : (
-                  <TrendingDown className="w-5 h-5 text-success" />
-                )}
-                <p className="text-sm">{i.message}</p>
+            <Card key={idx}>
+              <CardContent className="flex gap-3 pt-6">
+                {i.trend === "up" ? <TrendingUp /> : <TrendingDown />}
+                <p>{i.message}</p>
               </CardContent>
             </Card>
           ))}
         </div>
 
-        {/* Next Day */}
         <Card>
-          <CardHeader>
-            <CardTitle>Next Day</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-2xl font-bold">
-              ₹{nextDay.expectedSpending}
-            </p>
-            <p className="text-sm text-muted-foreground">
-              Top category: {nextDay.topCategory}
-            </p>
-          </CardContent>
-        </Card>
-
-        {/* Next Week */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Next Week</CardTitle>
-          </CardHeader>
+          <CardHeader><CardTitle>Next Week</CardTitle></CardHeader>
           <CardContent>
             <ResponsiveContainer width="100%" height={200}>
               <LineChart data={nextWeek.dailyForecast}>
-                <CartesianGrid strokeDasharray="3 3" />
                 <XAxis dataKey="day" />
                 <YAxis />
                 <Tooltip />
@@ -253,11 +170,8 @@ export default function Predictions() {
           </CardContent>
         </Card>
 
-        {/* Next Month */}
         <Card>
-          <CardHeader>
-            <CardTitle>Next Month</CardTitle>
-          </CardHeader>
+          <CardHeader><CardTitle>Next Month</CardTitle></CardHeader>
           <CardContent>
             <ResponsiveContainer width="100%" height={250}>
               <BarChart data={nextMonth.categoryBreakdown}>

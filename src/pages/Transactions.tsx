@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Search, Filter, Upload } from "lucide-react";
+import { Plus, Search, Upload } from "lucide-react";
 import { TransactionModal } from "@/components/TransactionModal";
 import { CSVUploadModal } from "@/components/CSVUploadModal";
 
@@ -22,9 +22,19 @@ interface Transaction {
   paymentMethod?: string;
 }
 
+/* ================= USER ================= */
+
+// use email (this actually exists)
+const getUserEmail = (): string | null => {
+  const stored = localStorage.getItem("financeai_user");
+  return stored ? JSON.parse(stored).email : null;
+};
+
 /* ================= COMPONENT ================= */
 
 export default function Transactions() {
+  const userEmail = getUserEmail();
+
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
@@ -35,8 +45,14 @@ export default function Transactions() {
 
   /* ---------- Fetch Transactions ---------- */
   const fetchTransactions = async () => {
+    if (!userEmail) return;
+
     try {
-      const res = await fetch("http://127.0.0.1:8000/transactions");
+      const res = await fetch(
+        `http://127.0.0.1:8000/transactions?userEmail=${encodeURIComponent(
+          userEmail
+        )}`
+      );
       const data = await res.json();
       setTransactions(Array.isArray(data) ? data : []);
     } catch (err) {
@@ -47,17 +63,13 @@ export default function Transactions() {
 
   useEffect(() => {
     fetchTransactions();
-  }, []);
+  }, [userEmail]);
 
   /* ---------- Search ---------- */
   const filteredTransactions = transactions.filter(
     (t) =>
-      (t.description || "")
-        .toLowerCase()
-        .includes(searchTerm.toLowerCase()) ||
-      (t.category || "")
-        .toLowerCase()
-        .includes(searchTerm.toLowerCase())
+      (t.description || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (t.category || "").toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   /* ---------- Category Badge Colors ---------- */
@@ -130,10 +142,6 @@ export default function Transactions() {
                   className="pl-10"
                 />
               </div>
-              <Button variant="outline">
-                <Filter className="w-4 h-4 mr-2" />
-                Filter
-              </Button>
             </div>
           </CardHeader>
 
@@ -171,12 +179,10 @@ export default function Transactions() {
                         </span>
                         <span>•</span>
 
-                        {/* Category */}
                         <Badge className={getCategoryColor(txn.category)}>
                           {txn.category || "Unknown"}
                         </Badge>
 
-                        {/* Payment Method */}
                         {txn.paymentMethod && (
                           <Badge variant="outline">
                             {txn.paymentMethod}
@@ -202,7 +208,7 @@ export default function Transactions() {
           </CardContent>
         </Card>
 
-        {/* SINGLE Transaction Modal (IMPORTANT) */}
+        {/* Transaction Modal */}
         <TransactionModal
           open={isTransactionModalOpen}
           onOpenChange={(open) => {
@@ -221,6 +227,7 @@ export default function Transactions() {
             setIsCSVModalOpen(open);
             if (!open) fetchTransactions();
           }}
+          userEmail={userEmail}
         />
       </div>
     </AppLayout>

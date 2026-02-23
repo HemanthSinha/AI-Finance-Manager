@@ -23,9 +23,10 @@ import {
 import { Calendar } from "@/components/ui/calendar";
 import { CalendarIcon, Trash2 } from "lucide-react";
 import { format } from "date-fns";
-import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
+
+/* ================= CONSTANTS ================= */
 
 const CATEGORY_OPTIONS = [
   { label: "Food", type: "expense" },
@@ -39,6 +40,8 @@ const CATEGORY_OPTIONS = [
 ] as const;
 
 type CategoryOption = typeof CATEGORY_OPTIONS[number];
+
+/* ================= TYPES ================= */
 
 interface BudgetForm {
   _id?: string;
@@ -56,6 +59,15 @@ interface BudgetModalProps {
   onDeleted?: () => void;
 }
 
+/* ================= HELPERS ================= */
+
+const getUserEmail = (): string | null => {
+  const stored = localStorage.getItem("financeai_user");
+  return stored ? JSON.parse(stored).email : null;
+};
+
+/* ================= COMPONENT ================= */
+
 export function BudgetModal({
   open,
   onOpenChange,
@@ -68,6 +80,7 @@ export function BudgetModal({
   const [validTill, setValidTill] = useState<Date | undefined>();
   const [loading, setLoading] = useState(false);
 
+  /* ---------- Prefill ---------- */
   useEffect(() => {
     if (budget) {
       setCategory(
@@ -84,12 +97,17 @@ export function BudgetModal({
     }
   }, [budget, open]);
 
+  /* ---------- Save ---------- */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!category) return toast.error("Select category");
 
+    const userEmail = getUserEmail();
+    if (!userEmail) return toast.error("User not logged in");
+
     const payload = {
       _id: budget?._id,
+      userEmail, // ✅ FIXED
       category: category.label,
       type: category.type,
       budget: Number(amount),
@@ -117,15 +135,29 @@ export function BudgetModal({
     }
   };
 
+  /* ---------- Delete ---------- */
   const handleDelete = async () => {
     if (!budget?._id) return;
-    await fetch(`http://127.0.0.1:8000/delete-budget/${budget._id}`, {
-      method: "DELETE",
-    });
-    toast.success("Budget deleted");
-    onDeleted?.();
-    onOpenChange(false);
+
+    const userEmail = getUserEmail();
+    if (!userEmail) return toast.error("User not logged in");
+
+    try {
+      await fetch(
+        `http://127.0.0.1:8000/delete-budget/${budget._id}?userEmail=${encodeURIComponent(
+          userEmail
+        )}`,
+        { method: "DELETE" }
+      );
+      toast.success("Budget deleted");
+      onDeleted?.();
+      onOpenChange(false);
+    } catch {
+      toast.error("Delete failed");
+    }
   };
+
+  /* ================= UI ================= */
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -137,6 +169,7 @@ export function BudgetModal({
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          {/* Category */}
           <div>
             <Label>Category</Label>
             <Select
@@ -158,6 +191,7 @@ export function BudgetModal({
             </Select>
           </div>
 
+          {/* Amount */}
           <div>
             <Label>Budget Amount (₹)</Label>
             <Input
@@ -167,6 +201,7 @@ export function BudgetModal({
             />
           </div>
 
+          {/* Valid Till */}
           <div>
             <Label>Valid Till</Label>
             <Popover>
